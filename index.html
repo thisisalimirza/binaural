@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Binaural Waves Synthesizer</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Tone.js Library - Switched to unpkg link to resolve persistent Script Error -->
+    <script src="https://unpkg.com/tone@14.7.77/build/Tone.js"></script>
+    <style>
+        /* Define custom color palette and animation */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a; /* Deep Slate (bg-slate-900) */
+            color: #e2e8f0; /* text-slate-200 */
+        }
+
+        /* Custom Range Slider Track */
+        input[type=range] {
+            height: 8px;
+            background: #334155; /* slate-700 */
+            border-radius: 9999px;
+            -webkit-appearance: none;
+            appearance: none;
+            cursor: pointer;
+        }
+
+        /* Custom Range Slider Thumb (Webkit/Chrome/Safari) */
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #ec4899; /* fuchsia-500 accent */
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 0 8px rgba(236, 72, 153, 0.7);
+        }
+        input[type=range]:active::-webkit-slider-thumb {
+            transform: scale(1.1);
+        }
+
+        /* Custom Range Slider Thumb (Firefox) */
+        input[type=range]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #ec4899;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 0 8px rgba(236, 72, 153, 0.7);
+            border: none; /* Required for Firefox */
+        }
+        input[type=range]:active::-moz-range-thumb {
+            transform: scale(1.1);
+        }
+
+        /* Custom focus state */
+        input[type=range]:focus {
+            outline: none;
+        }
+
+        /* Pulsing animation definition */
+        @keyframes pulse-light {
+            0%, 100% {
+                box-shadow: 0 0 0 0 rgba(236, 72, 153, 0.4);
+            }
+            70% {
+                box-shadow: 0 0 0 10px rgba(236, 72, 153, 0);
+            }
+        }
+
+        .pulse-active {
+            animation: pulse-light 1.5s infinite;
+        }
+
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <div id="app-container" class="w-full max-w-xl bg-[#1e293b] p-8 sm:p-10 rounded-3xl shadow-2xl border border-slate-700/50">
+        <h1 class="text-4xl sm:text-5xl font-extrabold text-[#60e0e0] text-center mb-2 tracking-tight">
+            ∞ Binaural Synth
+        </h1>
+        <p class="text-center text-sm mb-8 text-slate-400">
+            Headphones required. Experience deep focus and relaxation.
+        </p>
+        
+        <!-- Visual Indicator (Pulse) -->
+        <div id="visualIndicatorContainer" class="flex justify-center items-center h-12 mb-6">
+            <div id="audioPulseIndicator" class="w-6 h-6 rounded-full bg-fuchsia-500 shadow-xl opacity-0 transition-opacity duration-500"></div>
+        </div>
+
+        <!-- Play/Stop Button -->
+        <button id="playStopButton" onclick="toggleAudio()" class="w-full py-4 mb-8 text-xl font-bold rounded-2xl transition-all duration-300 shadow-xl
+            bg-green-600 hover:bg-green-700 text-white transform hover:scale-[1.01] active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-green-500/50">
+            Start Session
+        </button>
+
+        <!-- Frequency Display -->
+        <div class="flex justify-between items-center text-center mb-8 bg-slate-700/50 rounded-xl p-4 shadow-inner">
+            <div class="flex-1 border-r border-slate-600">
+                <p class="text-sm font-light text-slate-400">Left Ear (Hz)</p>
+                <p id="freqLeftDisplay" class="text-3xl font-mono text-fuchsia-400 mt-1">430.0</p>
+            </div>
+            <div class="flex-1">
+                <p class="text-sm font-bold text-[#60e0e0]">BEAT FREQUENCY</p>
+                <p id="freqBeatDisplay" class="text-3xl font-mono text-yellow-400 mt-1">4.0</p>
+            </div>
+            <div class="flex-1 border-l border-slate-600">
+                <p class="text-sm font-light text-slate-400">Right Ear (Hz)</p>
+                <p id="freqRightDisplay" class="text-3xl font-mono text-fuchsia-400 mt-1">434.0</p>
+            </div>
+        </div>
+
+        <!-- Carrier Frequency Control -->
+        <div class="mb-8">
+            <label for="carrierFreq" class="flex justify-between items-center mb-3 text-lg font-semibold text-slate-200">
+                <span>Base Carrier Tone</span>
+                <span id="carrierValue" class="font-mono text-2xl text-cyan-400">432</span> Hz
+            </label>
+            <input type="range" id="carrierFreq" min="100" max="800" value="432" step="1"
+                   oninput="updateFrequencies();"
+                   class="w-full">
+            <p class="text-xs text-slate-500 mt-2">
+                This is the **pitch** you hear. Frequencies between 200–500 Hz are often cited as most effective for the effect.
+            </p>
+        </div>
+
+        <!-- Beat Frequency Control -->
+        <div class="mb-8">
+            <label for="beatFreq" class="flex justify-between items-center mb-3 text-lg font-semibold text-slate-200">
+                <span>Binaural Beat Difference</span>
+                <span id="beatValue" class="font-mono text-2xl text-yellow-400">4.0</span> Hz
+            </label>
+            <input type="range" id="beatFreq" min="0.5" max="40" value="4.0" step="0.1"
+                   oninput="updateFrequencies();"
+                   class="w-full">
+            <p class="text-xs text-slate-500 mt-2">
+                This is the **target brainwave frequency** (e.g., 4 Hz for Delta waves). Use the presets below for common states.
+            </p>
+        </div>
+
+        <!-- Brainwave Presets -->
+        <div class="mb-8">
+            <h3 class="text-xl font-bold mb-4 text-[#60e0e0] border-b border-slate-700 pb-2">🧠 Brainwave Presets</h3>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <button data-beat="1.5" class="preset-btn bg-purple-600 hover:bg-purple-700 text-white p-3 rounded-lg font-medium transition-colors duration-200 shadow-md">
+                    Delta (1.5 Hz) <span class="block text-xs font-light opacity-80">Deep Sleep</span>
+                </button>
+                <button data-beat="6" class="preset-btn bg-indigo-600 hover:bg-indigo-700 text-white p-3 rounded-lg font-medium transition-colors duration-200 shadow-md">
+                    Theta (6.0 Hz) <span class="block text-xs font-light opacity-80">Meditation</span>
+                </button>
+                <button data-beat="10" class="preset-btn bg-blue-600 hover:bg-blue-700 text-white p-3 rounded-lg font-medium transition-colors duration-200 shadow-md">
+                    Alpha (10.0 Hz) <span class="block text-xs font-light opacity-80">Relaxation</span>
+                </button>
+                <button data-beat="18" class="preset-btn bg-cyan-600 hover:bg-cyan-700 text-white p-3 rounded-lg font-medium transition-colors duration-200 shadow-md">
+                    Beta (18.0 Hz) <span class="block text-xs font-light opacity-80">Concentration</span>
+                </button>
+                <button data-beat="40" data-carrier="500" class="preset-btn bg-teal-600 hover:bg-teal-700 text-white p-3 rounded-lg font-medium transition-colors duration-200 shadow-md">
+                    Gamma (40.0 Hz) <span class="block text-xs font-light opacity-80">Peak Focus</span>
+                </button>
+                <button data-beat="14" class="preset-btn bg-orange-600 hover:bg-orange-700 text-white p-3 rounded-lg font-medium transition-colors duration-200 shadow-md">
+                    SMR (14.0 Hz) <span class="block text-xs font-light opacity-80">Sensorimotor Rhythm</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Tone Waveform Selector -->
+        <div class="pt-6 border-t border-slate-700">
+            <label for="waveform" class="block mb-3 text-lg font-semibold text-slate-200">Waveform Type</label>
+            <select id="waveform" onchange="updateWaveform(this.value)"
+                    class="w-full p-3 rounded-lg bg-slate-800 border border-slate-600 text-slate-200 focus:ring-fuchsia-500 focus:border-fuchsia-500 transition-colors">
+                <option value="sine">Sine (Pure Tone - Recommended)</option>
+                <option value="triangle">Triangle (Muted, Soft)</option>
+                <option value="sawtooth">Sawtooth (Buzzing, Full Sound)</option>
+                <option value="square">Square (Hollow, Richer Harmonics)</option>
+            </select>
+            <p class="text-xs text-slate-500 mt-2">Sine waves are usually best for the clearest binaural effect.</p>
+        </div>
+
+        <!-- Guidance Section -->
+        <div class="pt-8 mt-8 border-t border-slate-700">
+            <button id="toggleGuide" class="w-full py-3 text-lg font-bold text-[#60e0e0] bg-slate-800 rounded-lg hover:bg-slate-700/50 transition-colors duration-200 flex justify-between items-center">
+                <span>How to Use the Binaural Synth</span>
+                <span id="guideIcon">▼</span>
+            </button>
+            <div id="guideContent" class="mt-4 p-4 bg-slate-800 rounded-xl text-slate-300 transition-all duration-300 overflow-hidden" style="height: 0; padding-top: 0; padding-bottom: 0;">
+                <h4 class="font-bold text-lg mb-2 text-[#60e0e0]">1. The Goal: Brainwave Entrainment</h4>
+                <p class="text-sm mb-4">
+                    The effect occurs when two slightly different frequency tones are sent to your ears (one per ear, hence **headphones required**). Your brain perceives the difference—the **Beat Frequency**—and its own wave patterns attempt to synchronize with it.
+                </p>
+                
+                <h4 class="font-bold text-lg mb-2 text-[#60e0e0]">2. Choosing Your Settings</h4>
+                <ul class="list-disc list-inside text-sm space-y-2 ml-4">
+                    <li>
+                        **Base Carrier Tone:** This is the audible tone's pitch. It must be audible (above 100 Hz). Higher frequencies (e.g., above 800 Hz) can be less effective for the binaural illusion.
+                    </li>
+                    <li>
+                        **Binaural Beat Difference:** This is the brainwave frequency you want to achieve. Use the **Presets** for common goals like Deep Sleep (Delta: 1–4 Hz) or Focus (Beta: 12–30 Hz).
+                    </li>
+                    <li>
+                        **Waveform:** **Sine** is the standard for a pure, clean tone, which works best for the effect.
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- Tone.js Setup ---
+
+        let isPlaying = false;
+        let oscLeft, oscRight;
+        let pannerLeft, pannerRight;
+        const defaultCarrier = 432;
+        const defaultBeat = 4.0;
+        const initialWaveform = 'sine';
+        let guideHeight = 0; // Stores the max height of the guide content
+
+        // Message box utility instead of alert()
+        function showMessage(message, isError = false) {
+            const container = document.getElementById('app-container');
+            let msgBox = document.getElementById('msgBox');
+            if (!msgBox) {
+                msgBox = document.createElement('div');
+                msgBox.id = 'msgBox';
+                msgBox.className = 'fixed top-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-lg text-white font-bold transition-opacity duration-300 shadow-xl z-50 text-center text-sm';
+                container.parentElement.appendChild(msgBox);
+            }
+            // Use innerHTML to allow for bolding of keywords
+            msgBox.innerHTML = message;
+            msgBox.style.backgroundColor = isError ? '#ef4444' : '#10b981'; // Red for error, green for success
+            msgBox.style.opacity = '1';
+            clearTimeout(msgBox.timer);
+            msgBox.timer = setTimeout(() => {
+                msgBox.style.opacity = '0';
+            }, 5000); // Increased visibility time for initial guide
+        }
+
+        // Function to initialize oscillators and connections
+        function initAudio() {
+            // Check if Tone is defined before proceeding
+            if (typeof Tone === 'undefined') {
+                console.error("Tone.js library failed to load.");
+                showMessage("Audio initialization failed. Tone.js library is missing.", true);
+                return;
+            }
+
+            if (oscLeft) return; // Already initialized
+
+            try {
+                // 1. Create two Panners for hard left and hard right stereo
+                // -1 is hard left, 1 is hard right
+                pannerLeft = new Tone.Panner(-1).toDestination();
+                pannerRight = new Tone.Panner(1).toDestination();
+
+                // 2. Create the two Oscillators
+                oscLeft = new Tone.Oscillator(defaultCarrier, initialWaveform).connect(pannerLeft).start();
+                oscRight = new Tone.Oscillator(defaultCarrier, initialWaveform).connect(pannerRight).start();
+
+                // 3. Set the initial volume very low to prevent clicking
+                oscLeft.volume.value = -Infinity;
+                oscRight.volume.value = -Infinity;
+
+                console.log("Audio components initialized.");
+            } catch (e) {
+                console.error("Tone.js initialization failed:", e);
+                showMessage("Audio initialization error. Check console.", true);
+            }
+        }
+
+        // Updates the frequency of the oscillators based on current controls
+        function updateFrequencies() {
+            // Get values from controls
+            const carrier = parseFloat(document.getElementById('carrierFreq').value);
+            const beat = parseFloat(document.getElementById('beatFreq').value);
+
+            // Calculate frequencies for each ear
+            // F_L = Carrier - (Beat / 2)
+            // F_R = Carrier + (Beat / 2)
+            const freqLeft = carrier - (beat / 2);
+            const freqRight = carrier + (beat / 2);
+
+            // Update UI displays
+            document.getElementById('freqLeftDisplay').textContent = freqLeft.toFixed(1);
+            document.getElementById('freqRightDisplay').textContent = freqRight.toFixed(1);
+            document.getElementById('freqBeatDisplay').textContent = beat.toFixed(1);
+            document.getElementById('carrierValue').textContent = carrier.toFixed(0);
+            document.getElementById('beatValue').textContent = beat.toFixed(1);
+
+            if (oscLeft && oscRight) {
+                // Apply frequencies to Tone.js oscillators (smoothly if playing)
+                const now = Tone.now();
+                oscLeft.frequency.linearRampToValueAtTime(freqLeft, now + 0.1);
+                oscRight.frequency.linearRampToValueAtTime(freqRight, now + 0.1);
+            }
+        }
+
+        // Toggles the audio playback
+        async function toggleAudio() {
+            const button = document.getElementById('playStopButton');
+            const pulseIndicator = document.getElementById('audioPulseIndicator');
+
+            if (!oscLeft) {
+                // Initialize audio components on first interaction
+                initAudio();
+                // Check again in case initAudio failed due to missing Tone.js
+                if (!oscLeft) return;
+                updateFrequencies(); // Set initial frequencies
+            }
+            
+            // Check if Tone.context exists before trying to access its state
+            if (typeof Tone.context !== 'undefined' && Tone.context.state !== 'running') {
+                try {
+                    await Tone.start();
+                    console.log("Audio Context resumed.");
+                } catch (e) {
+                    console.error("Failed to start Tone context:", e);
+                    showMessage("Error starting audio. Ensure browser permissions are granted.", true);
+                    return;
+                }
+            }
+
+
+            if (isPlaying) {
+                // STOPPING
+                oscLeft.volume.rampTo(-Infinity, 0.7); // Fade out over 0.7 seconds
+                oscRight.volume.rampTo(-Infinity, 0.7);
+                
+                // Stop visual pulse immediately
+                pulseIndicator.classList.remove('pulse-active', 'opacity-100');
+                pulseIndicator.classList.add('opacity-0');
+
+                setTimeout(() => {
+                    button.textContent = 'Start Session';
+                    button.classList.replace('bg-red-600', 'bg-green-600');
+                    button.classList.replace('hover:bg-red-700', 'hover:bg-green-700');
+                    isPlaying = false;
+                    console.log("Audio stopped.");
+                    showMessage("Session Stopped.");
+                }, 700); // Wait for the fade out
+            } else {
+                // PLAYING
+                // Volume: -10dB is a moderate starting point
+                const targetVolume = -10;
+
+                oscLeft.volume.rampTo(targetVolume, 1.0); // Fade in over 1 second
+                oscRight.volume.rampTo(targetVolume, 1.0);
+                
+                // Start visual pulse
+                pulseIndicator.classList.add('pulse-active', 'opacity-100');
+                pulseIndicator.classList.remove('opacity-0');
+
+                button.textContent = 'Stop Session';
+                button.classList.replace('bg-green-600', 'bg-red-600');
+                button.classList.replace('hover:bg-green-700', 'hover:bg-red-700');
+                isPlaying = true;
+                console.log("Audio playing. Remember to use headphones!");
+                showMessage("Session Started. Remember to adjust volume to a comfortable level.");
+            }
+        }
+
+        // Changes the waveform of the oscillators
+        function updateWaveform(type) {
+            if (oscLeft && oscRight) {
+                oscLeft.type = type;
+                oscRight.type = type;
+            }
+            if (isPlaying) {
+                 showMessage(`Waveform changed to **${type.charAt(0).toUpperCase() + type.slice(1)}**.`);
+            }
+        }
+
+        // --- Event Listeners and Initial Setup ---
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // Initial welcome message (briefly reminds about headphones)
+            showMessage("Welcome! Plug in your **stereo headphones** and hit 'Start Session'.", false);
+
+            // Guide Toggle Logic
+            const toggleButton = document.getElementById('toggleGuide');
+            const guideContent = document.getElementById('guideContent');
+            const guideIcon = document.getElementById('guideIcon');
+
+            // Calculate height for smooth collapse transition
+            // We set height: auto, measure, then set the transition properties
+            guideContent.style.height = 'auto';
+            guideContent.style.paddingTop = '1rem';
+            guideContent.style.paddingBottom = '1rem';
+            guideHeight = guideContent.scrollHeight;
+            
+            // Re-hide it now that we know its height
+            guideContent.style.height = '0';
+            guideContent.style.paddingTop = '0';
+            guideContent.style.paddingBottom = '0';
+
+
+            toggleButton.addEventListener('click', () => {
+                const isHidden = guideContent.style.height === '0px' || guideContent.style.height === '';
+
+                if (isHidden) {
+                    guideContent.style.height = `${guideHeight}px`;
+                    guideContent.style.paddingTop = '1rem';
+                    guideContent.style.paddingBottom = '1rem';
+                    guideIcon.textContent = '▲';
+                } else {
+                    // Set height to 0 for transition, but immediately remove padding
+                    guideContent.style.height = '0';
+                    guideContent.style.paddingTop = '0';
+                    guideContent.style.paddingBottom = '0';
+                    guideIcon.textContent = '▼';
+                }
+            });
+
+
+            // Add click listeners to preset buttons
+            document.querySelectorAll('.preset-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    const beatValue = this.getAttribute('data-beat');
+                    const beatInput = document.getElementById('beatFreq');
+                    const carrierInput = document.getElementById('carrierFreq');
+                    
+                    // Update input slider value for beat
+                    beatInput.value = beatValue;
+                    
+                    // If the Gamma preset is clicked, it uses a slightly higher carrier tone
+                    const customCarrier = this.getAttribute('data-carrier');
+                    if (customCarrier) {
+                        carrierInput.value = customCarrier;
+                    } else {
+                        // Reset carrier if not specified (keeps it at 432Hz default)
+                        carrierInput.value = defaultCarrier;
+                    }
+                    
+                    // Recalculate and apply frequencies
+                    updateFrequencies();
+                    
+                    if (isPlaying) {
+                        // Display a confirmation message
+                        const label = this.textContent.split('(')[0].trim();
+                        showMessage(`Preset set: **${label}** (${beatValue} Hz).`);
+                    }
+                });
+            });
+
+            // Re-run the update frequencies function whenever the carrier or beat slider is moved
+            document.getElementById('carrierFreq').addEventListener('input', updateFrequencies);
+            document.getElementById('beatFreq').addEventListener('input', updateFrequencies);
+
+            // Run initial update to display correct default values on load
+            updateFrequencies();
+        });
+
+    </script>
+</body>
+</html>
